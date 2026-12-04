@@ -178,7 +178,7 @@ find . -name '.gitignore' -exec rm -f {} \;
     -DCMAKE_INSTALL_LIBDIR=%{_lib} \
     -DCMAKE_SKIP_RPATH=ON \
     -DGGML_NATIVE=OFF \
-    -DSD_BUILD_EXAMPLES=ON \
+    -DSD_BUILD_EXAMPLES=OFF \
     -DSD_OPENSSL=ON \
     -DSD_WEBP=ON \
     -DSD_USE_SYSTEM_WEBP=ON \
