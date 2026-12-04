@@ -1,0 +1,274 @@
+# Build ggml backends as dynamically loadable .so modules in a dedicated
+# backend directory, so the optional GPU backends can live in their own
+# subpackages instead of being linked into sd-cli / sd-server.
+#
+# This is forced ON (below) — it is not a real build option. We %%global it
+# rather than using %%bcond_with so it stays a single line. Splitting the GPU
+# backends into separate top-level packages only works when this feature is on:
+# it lets the optional GPU backend .so modules live in their own directory (a
+# dedicated ggml backend dir) instead of being linked into the sd-cli binary.
+# Without it, every backend is linked into that one binary, so any backend .so
+# missing at run time would leave an unresolved symbol and fail to link/run.
+%global with_dl_backend 1
+%if %{with dl_backend}
+%global build_dl ON
+%global build_cpu_all ON
+# Directory the ggml backend .so modules are loaded from at runtime. Kept at
+# %{_libdir}/%{name} (not %{_libdir}/ggml) so it never collides with the
+# llama.cpp backend dir, which ships its own libggml-*.so there.
+%global ggml_backend_dir %{_libdir}/%{name}
+%else
+%global build_dl OFF
+%global build_cpu_all OFF
+%endif
+
+# GPU backends. All OFF by default; enable at build time with --with <backend>.
+# (llama-cpp auto-enables ROCm off-x86_64; not ported here because ARM/POWER
+#  ROCm support for stable-diffusion.cpp is unverified. Enable manually.)
+%bcond_without rocm
+%bcond_without vulkan
+%bcond_without cuda
+
+%if %{with rocm}
+%global build_hip ON
+%else
+%global build_hip OFF
+%endif
+
+%if %{with vulkan}
+%global build_vulkan ON
+%else
+%global build_vulkan OFF
+%endif
+
+%if %{with cuda}
+%global build_cuda ON
+%else
+%global build_cuda OFF
+%endif
+
+# Pinned upstream commits. Source0 is the stable-diffusion.cpp release tarball
+# (tagged master-%{version}-%{commit_hash}); Source1 is the ggml fork the
+# release pins as its submodule and builds in-tree.
+%global version        1187
+%global commit_hash    5fdf590
+%global ggml_commit    a30080c041b263044264b4dac3d043b3cdf6653b
+# ROCm GPU targets passed via -DGPU_TARGETS (maps to CMAKE_HIP_ARCHITECTURES in
+# ggml-hip). gfx1250 / gfx117x are excluded: invalid HIP build targets on current
+# Fedora ROCm (no matching hardware/driver), so codegen would fail. Revisit on
+# newer Fedora/ROCm.
+%global rocm_gpu_list "gfx9-generic;gfx942;gfx950;gfx10-1-generic;gfx1100;gfx1101;gfx1102;gfx1103;gfx1150;gfx1151;gfx1152;gfx1153;gfx1200;gfx1201"
+
+Name:           stable-diffusion
+Summary:        Diffusion models (SD, Flux, Wan, ...) inference in pure C/C++
+Version:        %{version}
+Release:        %autorelease
+URL:            https://github.com/leejet/stable-diffusion.cpp
+Source0:        https://github.com/leejet/stable-diffusion.cpp/archive/refs/tags/master-%{version}-%{commit_hash}.tar.gz
+Source1:        https://github.com/leejet/ggml/archive/%{ggml_commit}.tar.gz
+
+# Bundled code and their licenses:
+#   * stable-diffusion.cpp ......... MIT
+#   * ggml (leejet fork, in-tree) .. MIT
+#   * thirdparty/oniguruma ......... BSD-3-Clause  (license shipped by the build)
+#   * thirdparty/utf8proc .......... MIT           (license shipped by the build)
+#   * thirdparty/httplib (server) .. BSD-2-Clause
+#   * thirdparty/miniz (zip) ....... zlib
+License:        MIT AND BSD-3-Clause AND BSD-2-Clause AND zlib
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  cmake
+BuildRequires:  gcc-c++
+BuildRequires:  openssl-devel
+BuildRequires:  libwebp-devel
+
+%if %{with cuda}
+BuildRequires:  cuda-toolkit
+%endif
+%if %{with vulkan}
+BuildRequires:  glslc
+BuildRequires:  spirv-headers-devel
+BuildRequires:  vulkan-loader-devel
+%endif
+%if %{with rocm}
+BuildRequires:  rocblas-devel
+BuildRequires:  hipblas-devel
+BuildRequires:  rocm-runtime-devel
+%endif
+
+Requires:       openssl-libs
+
+%description
+stable-diffusion.cpp runs diffusion models (SD, Flux, Wan, ...) inference in
+pure C/C++ on top of the ggml library, in the same style as llama.cpp. It ships
+a CLI (sd-cli) and an HTTP server (sd-server).
+
+# The optional ggml GPU backend libraries are split into their own top-level
+# subpackages (see the layout in AGENTS.md). Each installs its libggml-*.so
+# module into the dynamically loaded backend directory and requires the base
+# package at the exact same release, so a backend and its CLI tools can never
+# be installed at diverging versions.
+%if %{with cuda}
+%package cuda
+Summary:        CUDA backend for %{name}
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+# CUDA runtime + cuBLAS + driver sonames. The ones actually NEEDED are also
+# pulled in by the automatic dependency generator, but listing them here keeps
+# the intent explicit so a missing libcuda.so.1 cannot slip through.
+Requires:       libcublas.so.13()(64bit)
+Requires:       libcudart.so.13()(64bit)
+Requires:       libcuda.so.1()(64bit)
+
+%description cuda
+The CUDA GPU backend for the ggml library used by %{name}.
+Provides %{_libdir}/%{name}/libggml-cuda.so, which the CLI tools
+load dynamically at runtime.
+%endif
+
+%if %{with vulkan}
+%package vulkan
+Summary:        Vulkan backend for %{name}
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+
+%description vulkan
+The Vulkan GPU backend for the ggml library used by %{name}.
+Provides %{_libdir}/%{name}/libggml-vulkan.so, which the CLI tools
+load dynamically at runtime.
+%endif
+
+%if %{with rocm}
+%package hip
+Summary:        ROCm/HIP backend for %{name}
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       hipblas
+Requires:       rocblas
+
+%description hip
+The ROCm/HIP GPU backend for the ggml library used by %{name}.
+Provides %{_libdir}/%{name}/libggml-hip.so, which the CLI tools
+load dynamically at runtime.
+%endif
+
+%package devel
+Summary:        Diffusion models (SD, Flux, Wan, ...) inference in pure C/C++
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+
+%description devel
+Development files (headers, pkg-config, CMake config, static libraries) for
+embedding stable-diffusion.cpp and the in-tree ggml library into your build.
+
+%prep
+%autosetup -n stable-diffusion.cpp-%{version}
+
+# The release tarball ships the ggml submodule as an empty directory; lay out
+# Source1 (the pinned ggml fork) at ./ggml so the in-tree build can find it.
+mkdir -p stable-diffusion.cpp-%{version}/ggml
+tar xzf %{SOURCE1} --strip-components=1 -C stable-diffusion.cpp-%{version}/ggml
+
+# The server web UI is a submodule (leejet/sdcpp-webui) that is not in the
+# release tarball; build sd-server without the embedded UI (handled via
+# -DSD_SERVER_BUILD_FRONTEND=OFF in %build).
+find . -name '.gitignore' -exec rm -f {} \;
+
+%build
+# GGML_NATIVE must stay OFF: leejet/ggml aborts configure when
+# GGML_NATIVE=ON (the x86_64 default) is combined with the forced
+# GGML_BACKEND_DL=ON. This is unrelated to CUDA, so it is unconditional.
+%cmake \
+    -DCMAKE_INSTALL_LIBDIR=%{_lib} \
+    -DCMAKE_SKIP_RPATH=ON \
+    -DGGML_NATIVE=OFF \
+    -DSD_BUILD_EXAMPLES=ON \
+    -DSD_OPENSSL=ON \
+    -DSD_WEBP=ON \
+    -DSD_USE_SYSTEM_WEBP=ON \
+    -DSD_WEBM=OFF \
+    -DSD_BUILD_SHARED_LIBS=OFF \
+    -DSD_BUILD_PCH=ON \
+    -DSD_SERVER_BUILD_FRONTEND=OFF \
+    -DSD_CUDA=%{build_cuda} \
+%if %{with cuda}
+    -DCMAKE_CUDA_COMPILER=/usr/local/cuda-13.5/bin/nvcc \
+    -DCMAKE_CUDA_FLAGS="-Xcompiler -fPIC" \
+%endif
+    -DSD_VULKAN=%{build_vulkan} \
+    -DSD_HIPBLAS=%{build_hip} \
+    -DGPU_TARGETS=%{rocm_gpu_list} \
+    -DGGML_BACKEND_DL=%{build_dl} \
+    -DGGML_BACKEND_DIR=%{?ggml_backend_dir} \
+    -DGGML_CPU_ALL_VARIANTS=%{build_cpu_all} \
+    -DGGML_OPENMP=OFF \
+    -DGGML_BUILD_TESTS=OFF \
+    -DGGML_BUILD_EXAMPLES=OFF \
+    -DGGML_AVX=%{build_dl} \
+    -DGGML_AVX2=%{build_dl} \
+    -DGGML_AVX_VNNI=%{build_dl} \
+    -DGGML_AVX512=%{build_dl} \
+    -DGGML_AVX512_BF16=%{build_dl} \
+    -DGGML_AVX512_VBMI=%{build_dl} \
+    -DGGML_AVX512_VNNI=%{build_dl} \
+    -DGGML_AMX_TILE=%{build_dl} \
+    -DGGML_AMX_INT8=%{build_dl} \
+    -DGGML_AMX_BF16=%{build_dl} \
+    -DGGML_BMI2=%{build_dl} \
+    -DGGML_F16C=%{build_dl} \
+    -DGGML_FMA=%{build_dl}
+%cmake_build
+
+%install
+%cmake_install
+
+# This is the leejet/ggml fork, not the ggml shipped by llama.cpp. Its headers,
+# static libs, pkg-config and CMake config install into the standard system
+# locations and would collide with llama.cpp's ggml packages, so remove them
+# here rather than packaging them. The dynamically loaded backend .so modules
+# live in %{_libdir}/%{name} (our own dir) and are kept by the base package.
+rm -f %{buildroot}%{_libdir}/libggml.a
+rm -f %{buildroot}%{_libdir}/libggml-base.a
+rm -f %{buildroot}%{_libdir}/pkgconfig/ggml.pc
+rm -rf %{buildroot}%{_libdir}/cmake/ggml
+rm -f %{buildroot}%{_includedir}/gguf.h
+rm -f %{buildroot}%{_includedir}/ggml*.h
+
+# Upstream installs the library, headers, pkg-config and CMake config, but not
+# its own license / readme files (nor the in-tree ggml LICENSE). Copy them in so
+# %license / %doc can claim them in %files.
+install -d -m 0755 %{buildroot}%{_docdir}/%{name}-%{version}
+install -m 0644 LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/
+install -m 0644 README.md %{buildroot}%{_docdir}/%{name}-%{version}/
+install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-ggml
+
+%files
+%license %{_docdir}/%{name}-%{version}/LICENSE
+%doc %{_docdir}/%{name}-%{version}/README.md
+%bindir/sd-cli
+%bindir/sd-server
+%dir %{_libdir}/%{name}
+# CPU backend lives in the backend dir; the base package owns it so the CLI
+# tools run without pulling in a GPU backend subpackage.
+%{_libdir}/%{name}/libggml-cpu-*.so
+
+%if %{with cuda}
+%files cuda
+%{_libdir}/%{name}/libggml-cuda.so*
+%endif
+
+%if %{with vulkan}
+%files vulkan
+%{_libdir}/%{name}/libggml-vulkan.so*
+%endif
+
+%if %{with rocm}
+%files hip
+%{_libdir}/%{name}/libggml-hip.so*
+%endif
+
+%files devel
+%dir %{_libdir}/cmake/stable-diffusion
+%{_includedir}/stable-diffusion.h
+%{_libdir}/libstable-diffusion.a
+%{_libdir}/cmake/stable-diffusion/*.cmake
+%{_libdir}/pkgconfig/stable-diffusion.pc
+
+%changelog
+%autochangelog

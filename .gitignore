@@ -1,0 +1,10 @@
+# upstream source tarballs (kept at the repo root, never committed)
+*.tar.gz
+
+# leftover extracted source tree (in case one is unpacked in-tree)
+/stable-diffusion.cpp-*
+
+# rpmbuild / fedpkg build artifacts
+*.src.rpm
+*.rpm
+/results_*/

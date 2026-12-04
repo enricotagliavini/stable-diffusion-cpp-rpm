@@ -1,0 +1,137 @@
+# AGENTS.md — stable-diffusion.cpp RPM
+
+This file documents this repository so contributors (including future sessions of
+the assistant) understand what it is, how it is laid out, and how to build and
+verify it. It is a living document — update it as the spec changes.
+
+## What this repository is
+
+A **brand-new RPM package** for [`stable-diffusion.cpp`](https://github.com/leejet/stable-diffusion.cpp)
+— diffusion-model (SD, Flux, Wan, …) inference in pure C/C++ on top of `ggml`,
+in the style of `llama.cpp`.
+
+## Repository layout
+
+- `stable-diffusion.spec` — the package spec. Everything lives here.
+- `sources` — SHA512 checksums for the two upstream tarballs. **fedpkg reads
+  this file** to verify the sources at build time; keep it in sync whenever a
+  tarball changes.
+- `.gitignore` — keeps the tarballs and build artifacts out of git.
+- `AGENTS.md` — this file.
+
+## What the spec builds
+
+- **Dynamically loaded ggml backends.** `GGML_BACKEND_DL` is forced ON, so the
+  CPU backend ships as `libggml-cpu-*.so` modules in a dedicated backend
+  directory, ` %{_libdir}/%{name}` (i.e. `/usr/lib64/stable-diffusion`) — **not**
+  `/usr/lib64/ggml`. That path is deliberate: it keeps this package from
+  colliding with the `llama.cpp` backend dir, which ships its own
+  `libggml-*.so` there.
+- Optional **GPU backend subpackages** (`stable-diffusion-cuda`,
+  `stable-diffusion-vulkan`, `stable-diffusion-hip`), each installing its
+  `libggml-*.so` into that same backend directory.
+
+### Package split
+
+| Package | Contents |
+| --- | --- |
+| `stable-diffusion` | Base: `sd-cli`, `sd-server`, static `libstable-diffusion.a`, CPU backend `libggml-cpu-*.so` in `%{_libdir}/%{name}`, license/readme. |
+| `stable-diffusion-cuda` | `libggml-cuda.so` in `%{_libdir}/%{name}` (only when `--with cuda`). |
+| `stable-diffusion-vulkan` | `libggml-vulkan.so` in `%{_libdir}/%{name}` (only when `--with vulkan`). |
+| `stable-diffusion-hip` | `libggml-hip.so` in `%{_libdir}/%{name}` (only when `--with rocm`). |
+| `stable-diffusion-devel` | Headers, `libstable-diffusion.a`, `libggml*.a`, pkg-config, CMake config. |
+
+Each GPU subpackage `Requires` the base at the exact same `%{version}-%{release}`,
+so a backend and the CLI tools that load it can never diverge in version.
+
+## Build options
+
+All GPU backends are **ON by default**; disable at build time with `--without`:
+
+- `%bcond_without cuda` — `-DSD_CUDA` / `-DGGML_CUDA`, `cuda-toolkit` BuildRequires.
+- `%bcond_without vulkan` — `-DSD_VULKAN` / `-DGGML_VULKAN`, glslc/vulkan BuildRequires.
+- `%bcond_without rocm` — `-DSD_HIPBLAS` / `-DGGML_HIP`, rocblas/hipblas BuildRequires.
+
+The `GGML_*` AVX/AVX2/AVX512/AMX options are all tied to `build_dl` (ON), which
+builds every CPU backend variant as a separate `.so` so the loader can pick the
+best one at run time.
+
+## Building and testing
+
+> **You cannot run a full build in this environment.** Keep testing minimal: use
+> the quick checks below to validate a spec change, and only do a full build when
+> the user explicitly asks for it.
+
+Builds are done with **fedpkg** (which reads `sources` and the tarballs at the
+root).
+
+### Quick sanity checks (fast — do these for any spec change)
+
+These do not compile anything; they finish in seconds to a few minutes and catch
+spec-parse errors, `sources` digest mismatches, and broken `%bcond` / `%if
+%{with}` gating.
+
+- **`fedpkg srpm`** — the go-to check. Builds a local SRPM: it runs `%prep`
+  (so it verifies that the tarballs unpack, the `ggml` submodule is laid out at
+  `./ggml`, and the `%prep` edits run) and checks `sources` against the recorded
+  checksums. Run it first for any spec edit.
+- **`rpm -qpR <srpm>`** — lists the SRPM's resolved Requires / BuildRequires in
+  seconds; confirms the `%bcond` / `%if %{with}` gating pulls in the right
+  dependencies when a backend is enabled (e.g. `fedpkg srpm` after
+  `--with cuda` should list the CUDA runtime sonames).
+- **`rpm -qpi <srpm>`** — checks emitted metadata (name, version, summary,
+  license).
+
+To exercise an option without editing the spec, pass it on the fedpkg command
+line, e.g. `fedpkg --define 'with_cuda 1' srpm`.
+
+### Full build (expensive — confirm first)
+
+A full build actually compiles the whole `stable-diffusion.cpp` tree, including
+any selected GPU backend and its toolchain.
+
+**Rule:** never run a full build on your own initiative. Get explicit user
+confirmation first. Use `fedpkg localbuild` (mock, local) or the equivalent for
+that when you need to exercise `%build` / `%files` gating or run the (nonexistent,
+see below) tests.
+
+### Tests
+
+`stable-diffusion.cpp` **has no test suite** in this release (no `SD_BUILD_TESTS`
+option, no `tests/` directory, no `add_test`), so the spec has **no `%check`
+section**. Do not add one unless upstream ships tests.
+
+## Release & changelog automation
+
+The spec uses `%autorelease` (auto release number) and `%autochangelog` 
+
+`%autochangelog` appends upstream's on top. fedpkg
+fills in the auto release / dist tag at build time.
+
+## Gotchas
+
+- **`sources` must match the tarballs.** If you swap a tarball, recompute its
+  SHA512 (`sha512sum <tarball>`) and update `sources` before building.
+- **The build does not install its own license/readme.** `%install` copies
+  `LICENSE`, `README.md` and `ggml/LICENSE` into `%{_docdir}/%{name}-%{version}`
+  so `%license` / `%doc` can claim them. If you restructure the build, keep that.
+- **Third-party submodules.** `libwebp`, `libwebm` and `cutlass` are submodules
+  that are empty in the release tarball. The spec links **system** libwebp
+  (`-DSD_USE_SYSTEM_WEBP=ON`, needs `libwebp-devel`) and leaves WebM/cutlass off
+  (`-DSD_WEBM=OFF`, CUDA off) so those empty submodule dirs are never touched.
+  `oniguruma` and `utf8proc` are committed in `thirdparty/` and always build.
+
+## License notes
+
+Bundled code and the licenses declared in the spec (`License:` field):
+
+- `stable-diffusion.cpp` — MIT
+- `ggml` (leejet fork, built in-tree) — MIT
+- `thirdparty/oniguruma` — BSD-3-Clause (license shipped by the build)
+- `thirdparty/utf8proc` — MIT (license shipped by the build)
+- `thirdparty/httplib` (server) — BSD-2-Clause
+- `thirdparty/miniz` (zip) — zlib
+
+`rpm -bl` / a licensecheck pass may still flag the BSD-2 / zlib pieces, whose
+license files are not installed by the upstream build. Add `%install` copies for
+them if a clean licensecheck is required.
