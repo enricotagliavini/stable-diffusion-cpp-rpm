@@ -103,10 +103,7 @@ section**. Do not add one unless upstream ships tests.
 
 ## Release & changelog automation
 
-The spec uses `%autorelease` (auto release number) and `%autochangelog` 
-
-`%autochangelog` appends upstream's on top. fedpkg
-fills in the auto release / dist tag at build time.
+The spec uses `%autorelease` (auto release number) and `%autochangelog` (which appends upstream's changelog on top). fedpkg fills in the auto release / dist tag at build time.
 
 ## Gotchas
 
