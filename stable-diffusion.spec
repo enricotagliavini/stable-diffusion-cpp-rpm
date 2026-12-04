@@ -182,7 +182,8 @@ find . -name '.gitignore' -exec rm -f {} \;
     -DSD_WEBP=ON \
     -DSD_USE_SYSTEM_WEBP=ON \
     -DSD_WEBM=OFF \
-    -DSD_BUILD_SHARED_LIBS=OFF \
+    -DSD_BUILD_SHARED_LIBS=ON \
+    -DSD_BUILD_SHARED_GGML_LIB=ON \
     -DSD_BUILD_PCH=ON \
     -DSD_SERVER_BUILD_FRONTEND=OFF \
     -DSD_CUDA=%{build_cuda} \
