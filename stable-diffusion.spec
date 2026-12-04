@@ -162,8 +162,7 @@ embedding stable-diffusion.cpp and the in-tree ggml library into your build.
 
 # The release tarball ships the ggml submodule as an empty directory; lay out
 # Source1 (the pinned ggml fork) at ./ggml so the in-tree build can find it.
-mkdir -p stable-diffusion.cpp-%{version}/ggml
-tar xzf %{SOURCE1} --strip-components=1 -C stable-diffusion.cpp-%{version}/ggml
+tar xzf %{SOURCE1} --strip-components=1 -C ./ggml
 
 # The server web UI is a submodule (leejet/sdcpp-webui) that is not in the
 # release tarball; build sd-server without the embedded UI (handled via
