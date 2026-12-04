@@ -158,7 +158,7 @@ Development files (headers, pkg-config, CMake config, static libraries) for
 embedding stable-diffusion.cpp and the in-tree ggml library into your build.
 
 %prep
-%autosetup -n stable-diffusion.cpp-%{version}
+%autosetup -n stable-diffusion.cpp-master-%{version}-%{commit_hash}
 
 # The release tarball ships the ggml submodule as an empty directory; lay out
 # Source1 (the pinned ggml fork) at ./ggml so the in-tree build can find it.
