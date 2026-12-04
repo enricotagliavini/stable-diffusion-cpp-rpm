@@ -14,7 +14,7 @@
 %global build_dl ON
 %global build_cpu_all ON
 # Directory the ggml backend .so modules are loaded from at runtime. Kept at
-# %{_libdir}/%{name} (not %{_libdir}/ggml) so it never collides with the
+# %%{_libdir}/%%{name} (not %%{_libdir}/ggml) so it never collides with the
 # llama.cpp backend dir, which ships its own libggml-*.so there.
 %global ggml_backend_dir %{_libdir}/%{name}
 %else
@@ -48,7 +48,7 @@
 %endif
 
 # Pinned upstream commits. Source0 is the stable-diffusion.cpp release tarball
-# (tagged master-%{version}-%{commit_hash}); Source1 is the ggml fork the
+# (tagged master-%%{version}-%%{commit_hash}); Source1 is the ggml fork the
 # release pins as its submodule and builds in-tree.
 %global version        1187
 %global commit_hash    5fdf590
@@ -167,7 +167,7 @@ tar xzf %{SOURCE1} --strip-components=1 -C stable-diffusion.cpp-%{version}/ggml
 
 # The server web UI is a submodule (leejet/sdcpp-webui) that is not in the
 # release tarball; build sd-server without the embedded UI (handled via
-# -DSD_SERVER_BUILD_FRONTEND=OFF in %build).
+# -DSD_SERVER_BUILD_FRONTEND=OFF in %%build).
 find . -name '.gitignore' -exec rm -f {} \;
 
 %build
@@ -222,7 +222,7 @@ find . -name '.gitignore' -exec rm -f {} \;
 # static libs, pkg-config and CMake config install into the standard system
 # locations and would collide with llama.cpp's ggml packages, so remove them
 # here rather than packaging them. The dynamically loaded backend .so modules
-# live in %{_libdir}/%{name} (our own dir) and are kept by the base package.
+# live in %%{_libdir}/%%{name} (our own dir) and are kept by the base package.
 rm -f %{buildroot}%{_libdir}/libggml.a
 rm -f %{buildroot}%{_libdir}/libggml-base.a
 rm -f %{buildroot}%{_libdir}/pkgconfig/ggml.pc
@@ -232,7 +232,7 @@ rm -f %{buildroot}%{_includedir}/ggml*.h
 
 # Upstream installs the library, headers, pkg-config and CMake config, but not
 # its own license / readme files (nor the in-tree ggml LICENSE). Copy them in so
-# %license / %doc can claim them in %files.
+# %%license / %%doc can claim them in %%files.
 install -d -m 0755 %{buildroot}%{_docdir}/%{name}-%{version}
 install -m 0644 LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/
 install -m 0644 README.md %{buildroot}%{_docdir}/%{name}-%{version}/
