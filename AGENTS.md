@@ -105,6 +105,35 @@ see below) tests.
 option, no `tests/` directory, no `add_test`), so the spec has **no `%check`
 section**. Do not add one unless upstream ships tests.
 
+## Version updates
+
+Pulling in a new upstream release means updating **five** pinned values in
+`stable-diffusion.spec`. They live in one contiguous block near the top of the
+spec (`%global version …` through `%global webm_commit …`) so they stay easy to
+find — keep them grouped there whenever you edit any of them.
+
+| Macro | Type | Where the value comes from |
+| --- | --- | --- |
+| `%{version}` | integer | The numeric part of the stable-diffusion.cpp release tag (e.g. `master-%{version}-%{commit_hash}`). |
+| `%{commit_hash}` | short hash (7 chars) | The commit of the desired sd release on GitHub — must equal the tag above. |
+| `%{ggml_commit}` | SHA1 (40 chars) | The pinned commit of the `ggml` git submodule the chosen release ships as its submodule; this spec builds it in-tree via `Source1`. |
+| `%{webp_commit}` | SHA1 (40 chars) | The pinned git submodule commit for libwebp, found in the `thirdparty/libwebp` folder of the stable-diffusion.cpp GitHub release for that version (`Source2`). |
+| `%{webm_commit}` | SHA1 (40 chars) | The pinned git submodule commit for libwebm, in the `thirdparty/libwebm` folder of that same release (`Source3`). |
+
+- `%{version}` and `%{commit_hash}` describe the **same release**: pick a
+  `master-*` tag on GitHub, read both off it, set them together. They must match
+  the released tag exactly.
+- `%{ggml_commit}`, `%{webp_commit}` and `%{webm_commit}` all follow the identical
+  rule: they are the pinned **git submodule** commits shipped inside the
+  stable-diffusion.cpp GitHub release for that version — `%{ggml_commit}` at the
+  repo root, `%{webp_commit}` / `%{webm_commit}` under `thirdparty/`. Find each
+  one in that release and copy its SHA in. All three are independent of the
+  sd-release hash, but bump them together when you do.
+
+After editing these, run `fedpkg srpm`: it runs `%prep`, which re-extracts
+`Source2` / `Source3` at the new commits, so the values must point at archives
+that still exist at their URLs or `%prep` will fail.
+
 ## Release & changelog automation
 
 The spec uses `%autorelease` (auto release number) and `%autochangelog` (which appends upstream's changelog on top). fedpkg fills in the auto release / dist tag at build time.

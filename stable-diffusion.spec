@@ -61,10 +61,13 @@
 
 # Pinned upstream commits. Source0 is the stable-diffusion.cpp release tarball
 # (tagged master-%%{version}-%%{commit_hash}); Source1 is the ggml fork the
-# release pins as its submodule and builds in-tree.
+# release pins as its submodule and builds in-tree; Source2 / Source3 fetch
+# the libwebp / libwebm sources pinned at %%{webp_commit} / %%{webm_commit}.
 %global version        1187
 %global commit_hash    5fdf590
 %global ggml_commit    a30080c041b263044264b4dac3d043b3cdf6653b
+%global webp_commit    0c9546f7efc61eac7f79ae115c3f99c91c21c443
+%global webm_commit    5bf12267eea773a32fcf4949de52b0add158a8d5
 # ROCm GPU targets passed via -DGPU_TARGETS (maps to CMAKE_HIP_ARCHITECTURES in
 # ggml-hip). gfx1250 / gfx117x are excluded: invalid HIP build targets on current
 # Fedora ROCm (no matching hardware/driver), so codegen would fail. Revisit on
@@ -82,8 +85,8 @@ Source1:        https://github.com/leejet/ggml/archive/%{ggml_commit}.tar.gz
 # tarball. Their pinned sources are fetched here (Source2 / Source3) and
 # extracted into ./thirdparty/libwebp and ./thirdparty/libwebm during %prep,
 # so sd builds WebP/WebM support from source instead of linking system libs.
-Source2:        https://github.com/webmproject/libwebp/archive/0c9546f7efc61eac7f79ae115c3f99c91c21c443.tar.gz
-Source3:        https://github.com/webmproject/libwebm/archive/5bf12267eea773a32fcf4949de52b0add158a8d5.tar.gz
+Source2:        https://github.com/webmproject/libwebp/archive/%{webp_commit}.tar.gz
+Source3:        https://github.com/webmproject/libwebm/archive/%{webm_commit}.tar.gz
 
 # Bundled code and their licenses:
 #   * stable-diffusion.cpp ......... MIT
