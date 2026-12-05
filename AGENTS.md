@@ -109,6 +109,11 @@ The spec uses `%autorelease` (auto release number) and `%autochangelog` (which a
 
 - **`sources` must match the tarballs.** If you swap a tarball, recompute its
   SHA512 (`sha512sum <tarball>`) and update `sources` before building.
+- **Spec comments cannot contain unescaped `%`.** A single `%` inside a comment
+  is treated as the start of a macro, so `%name`, `%{with}`, etc. in prose
+  comments silently expand (often to nothing or garbage), which breaks the parse.
+  Always double it (`%%name`, `%%{with}`) wherever a literal percent sign is
+  needed in the spec.
 - **The build does not install its own license/readme.** `%install` copies
   `LICENSE`, `README.md` and `ggml/LICENSE` into `%{_docdir}/%{name}-%{version}`
   so `%license` / `%doc` can claim them. If you restructure the build, keep that.
