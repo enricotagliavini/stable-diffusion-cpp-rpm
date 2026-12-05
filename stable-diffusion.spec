@@ -86,6 +86,9 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
 BuildRequires:  openssl-devel
+BuildRequires:  patchelf
+# patchelf sets DT_RUNPATH on the shared objects during %%install so the
+# relocated ggml core + base wrapper resolve their deps from the backend dir.
 
 %if %{with cuda}
 BuildRequires:  cuda-toolkit
@@ -249,10 +252,50 @@ install -m 0644 LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/
 install -m 0644 README.md %{buildroot}%{_docdir}/%{name}-%{version}/
 install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-ggml
 
+# The shared ggml CORE (libggml.so) and its wrapper layer (libggml-base.so)
+# install into %%{_libdir}, which also holds llama.cpp's libggml sonames. Those
+# are upstream ground truth with the right of way, so move our copies out of
+# %%{_libdir} into the dedicated backend dir (%%{ggml_backend_dir}) where our
+# package already owns the cpu/vulkan/hip modules. Both objects are self
+# contained within the pair (core -> base; base needs only libc), so relocating
+# them together never breaks resolution -- every object below is pointed at the
+# sibling dir via RUNPATH once installed. WebP/WebM are system-provided and are
+# left untouched (they stay resolved from the system libwebp/libwebm packages).
+mkdir -p %{buildroot}%{ggml_backend_dir}
+mv %{buildroot}%{_libdir}/libggml.so* \
+   %{buildroot}%{_libdir}/libggml-base.so* \
+   %{buildroot}%{ggml_backend_dir}/
+
+# %%cmake_install uses -DCMAKE_SKIP_RPATH=ON, so nothing carries a loader
+# search path by default. Once the core + base wrapper leave %%{_libdir},
+# libstable-diffusion.so would no longer find them via ldconfig (where
+# llama.cpp's copies live), and the dlopen'd CPU/GPU backends could not reach
+# base either. Inject a DT_RUNPATH onto every relocated object pointing at its
+# sibling backend dir so resolution stays local and deterministic. Absolute
+# path (%%{ggml_backend_dir}) rather than $ORIGIN -- the install prefix is
+# fixed at /usr for a distro package, and this avoids needing -Wl,-z,origin.
+for s in \
+    "%{buildroot}%{_libdir}/libstable-diffusion.so" \
+    "%{buildroot}%{ggml_backend_dir}/libggml.so.1.0.0" \
+    "%{buildroot}%{ggml_backend_dir}/libggml-base.so.1.0.0"; do
+    # patchelf --set-rpath writes a real DT_RUNPATH (unlike objcopy, whose
+    # rpath tag is binutils-version dependent), matching the relocation plan.
+    patchelf --set-rpath '%{ggml_backend_dir}' "$s"
+done
+
 %files
 %license %{_docdir}/%{name}-%{version}/LICENSE
 %license %{_docdir}/%{name}-%{version}/LICENSE-ggml
 %doc %{_docdir}/%{name}-%{version}/README.md
+# Relocated ggml core + base wrapper (see %%install): claim them from the
+# backend dir now that they were moved out of %%{_libdir}.
+%{_libdir}/%{name}/libggml.so*
+%{_libdir}/%{name}/libggml-base.so*
+# Upstream ships thirdparty/oniguruma (BSD-3) and thirdparty/utf8proc (MIT)
+# license text into their own %%{_licensedir} subtree but does not install the
+# files itself, so declare them explicitly to satisfy check-files.
+%license %{_licensedir}/%{name}/oniguruma/COPYING
+%license %{_licensedir}/%{name}/utf8proc/LICENSE.md
 %{_bindir}/sd-cli
 %{_bindir}/sd-server
 %dir %{_libdir}/%{name}
@@ -262,7 +305,6 @@ install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-g
 # Shared-only build (no static archive): claim the main shared objects
 # explicitly rather than leaving ownership to implicit directory collection.
 %{_libdir}/libstable-diffusion.so*
-%{_libdir}/libggml-base.so*
 
 %if %{with cuda}
 %files cuda
