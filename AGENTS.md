@@ -112,11 +112,7 @@ The spec uses `%autorelease` (auto release number) and `%autochangelog` (which a
 - **The build does not install its own license/readme.** `%install` copies
   `LICENSE`, `README.md` and `ggml/LICENSE` into `%{_docdir}/%{name}-%{version}`
   so `%license` / `%doc` can claim them. If you restructure the build, keep that.
-- **Third-party submodules.** `libwebp`, `libwebm` and `cutlass` are submodules
-  that are empty in the release tarball. The spec links **system** libwebp
-  (`-DSD_USE_SYSTEM_WEBP=ON`, needs `libwebp-devel`) and leaves WebM/cutlass off
-  (`-DSD_WEBM=OFF`, CUDA off) so those empty submodule dirs are never touched.
-  `oniguruma` and `utf8proc` are committed in `thirdparty/` and always build.
+- **Third-party submodules.** `libwebp` and `libwebm` ship as empty directories in the release tarball; the spec now downloads their pinned sources (`Source2` / `Source3`) and extracts them into `./thirdparty/libwebp` and `./thirdparty/libwebm` during `%prep`, then builds them in-tree via `add_subdirectory(libweb[pm])` (`-DSD_WEBP=ON`, `-DSD_WEBM=ON`, `-DSD_USE_SYSTEM_WEBP=OFF`). This removes the system `libwebp` dependency entirely, so `BuildRequires: libwebp-devel` is gone. Their only real configure-time requirement is a C/C++ compiler (a `PythonInterp` lookup exists but is gated behind `ENABLE_IWYU`, which stays off). `cutlass` remains an untouched empty submodule (CUDA off). `oniguruma` and `utf8proc` are committed in `thirdparty/` and always build.
 
 ## License notes
 

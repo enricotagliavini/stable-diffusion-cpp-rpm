@@ -66,6 +66,12 @@ Release:        %autorelease
 URL:            https://github.com/leejet/stable-diffusion.cpp
 Source0:        https://github.com/leejet/stable-diffusion.cpp/archive/refs/tags/master-%{version}-%{commit_hash}.tar.gz
 Source1:        https://github.com/leejet/ggml/archive/%{ggml_commit}.tar.gz
+# libwebp / libwebm ship as empty git-submodule directories in the release
+# tarball. Their pinned sources are fetched here (Source2 / Source3) and
+# extracted into ./thirdparty/libwebp and ./thirdparty/libwebm during %prep,
+# so sd builds WebP/WebM support from source instead of linking system libs.
+Source2:        https://github.com/webmproject/libwebp/archive/0c9546f7efc61eac7f79ae115c3f99c91c21c443.tar.gz
+Source3:        https://github.com/webmproject/libwebm/archive/5bf12267eea773a32fcf4949de52b0add158a8d5.tar.gz
 
 # Bundled code and their licenses:
 #   * stable-diffusion.cpp ......... MIT
@@ -80,7 +86,6 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
 BuildRequires:  openssl-devel
-BuildRequires:  libwebp-devel
 
 %if %{with cuda}
 BuildRequires:  cuda-toolkit
@@ -164,15 +169,21 @@ embedding stable-diffusion.cpp and the in-tree ggml library into your build.
 # Source1 (the pinned ggml fork) at ./ggml so the in-tree build can find it.
 tar xzf %{SOURCE1} --strip-components=1 -C ./ggml
 
+# libwebp / libwebm ship as empty directories in the release tarball too. Lay
+# out their bundled sources (Source2 / Source3) at thirdparty/libwebp and
+# thirdparty/libwebm so add_subdirectory(libweb[pm]) finds each CMakeLists.txt.
+tar xzf %{SOURCE2} --strip-components=1 -C ./thirdparty/libwebp
+tar xzf %{SOURCE3} --strip-components=1 -C ./thirdparty/libwebm
+
 # The server web UI is a submodule (leejet/sdcpp-webui) that is not in the
 # release tarball; build sd-server without the embedded UI (handled via
 # -DSD_SERVER_BUILD_FRONTEND=OFF in %%build).
 find . -name '.gitignore' -exec rm -f {} \;
 
 %build
-# GGML_NATIVE must stay OFF: leejet/ggml aborts configure when
-# GGML_NATIVE=ON (the x86_64 default) is combined with the forced
-# GGML_BACKEND_DL=ON. This is unrelated to CUDA, so it is unconditional.
+# Bundle libwebp/libwebm (extracted into thirdparty/ in %%prep) instead of
+# linking system libraries, which also enables WebM I/O. SD_USE_SYSTEM_WEBP is
+# forced OFF below so find_package(WebP)/pkg_check_modules are never run.
 %cmake \
     -DCMAKE_INSTALL_LIBDIR=%{_lib} \
     -DCMAKE_SKIP_RPATH=ON \
@@ -180,8 +191,8 @@ find . -name '.gitignore' -exec rm -f {} \;
     -DSD_BUILD_EXAMPLES=OFF \
     -DSD_OPENSSL=ON \
     -DSD_WEBP=ON \
-    -DSD_USE_SYSTEM_WEBP=ON \
-    -DSD_WEBM=OFF \
+    -DSD_USE_SYSTEM_WEBP=OFF \
+    -DSD_WEBM=ON \
     -DSD_BUILD_SHARED_LIBS=ON \
     -DSD_BUILD_SHARED_GGML_LIB=ON \
     -DSD_BUILD_PCH=ON \
