@@ -264,30 +264,34 @@ install -m 0644 LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/
 install -m 0644 README.md %{buildroot}%{_docdir}/%{name}-%{version}/
 install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-ggml
 
-# The shared ggml CORE (libggml.so) and its wrapper layer (libggml-base.so)
-# install into %%{_libdir}, which also holds llama.cpp's libggml sonames. Those
-# are upstream ground truth with the right of way, so move our copies out of
-# %%{_libdir} into the dedicated backend dir (%%{ggml_backend_dir}) where our
-# package already owns the cpu/vulkan/hip modules. Both objects are self
-# contained within the pair (core -> base; base needs only libc), so relocating
-# them together never breaks resolution -- every object below is pointed at the
-# sibling dir via RUNPATH once installed. WebP/WebM are system-provided and are
-# left untouched (they stay resolved from the system libwebp/libwebm packages).
+# Relocate the ggml CORE (libggml.so) and its wrapper layer (libggml-base.so).
+# They install into %%{_libdir}, which also holds llama.cpp's libggml sonames.
+# Those are upstream ground truth with the right of way, so move our copies out
+# of %%{_libdir} into the dedicated backend dir (%%{ggml_backend_dir}) where our
+# package already owns the cpu/vulkan/hip modules. The pair is self contained
+# (core -> base; base needs only libc), so relocating them together never breaks
+# resolution -- every object below is pointed at the sibling dir via RUNPATH once
+# installed.
 mkdir -p %{buildroot}%{ggml_backend_dir}
 mv %{buildroot}%{_libdir}/libggml.so* \
    %{buildroot}%{_libdir}/libggml-base.so* \
-   %{buildroot}%{_libdir}/libwebp.so* \
-   %{buildroot}%{_libdir}/libwebpdemux.so* \
-   %{buildroot}%{_libdir}/libwebpmux.so* \
-   %{buildroot}%{_libdir}/libsharpyuv.so* \
    %{buildroot}%{ggml_backend_dir}/
 
-# The bundled WebP/WebM subtree (compiled from thirdparty/libweb[pm] in %%prep
-# instead of linking system libs) moves together into the backend dir as well:
-# libstable-diffusion.so links these objects directly, so leaving any of them
-# behind in %%{_libdir} would drop an unresolved DT_NEEDED once ldconfig stops
-# advertising them. All five travel to the backend dir so the CLI/server run
-# without pulling in their own copy.
+# The bundled WebP/WebM(+sharpyuv) shared objects are NOT emitted by
+# %%cmake_install() -- there is no install rule for CMAKE_LIBRARY_OUTPUT_DIRECTORY
+# bin/*. CMake writes them straight into the build-tree bin/ (CMAKE_LIBRARY_OUTPUT_DIRECTORY
+# == ${CMAKE_BINARY_DIR}/bin, and this fedora-cmake run puts CMAKE_BINARY_DIR at
+# %{__cmake_builddir} == redhat-linux-build). Everything below already runs in one /bin/sh
+# during %%install, so use a plain SHELL variable instead of a %%global -- %expand does not
+# execute here anyway, and force-splitting a multi-word macro value is fragile. find locates
+# the four objects under %%{_builddir} rather than a fixed macro path, because their home is
+# an uninstalled cmake output whose nesting depends on the extracted source name. $sd_webp_src
+# is left UNQUOTED so word-splitting yields one arg per file; install -D then places each
+# matched object under the destination by its own name, so versioned sonames coexist cleanly.
+sd_webp_src=$(find "%{_builddir}" -type f \
+    \( -name 'libwebp.so*' -o -name 'libwebpdemux.so*' \
+       -o -name 'libwebpmux.so*' -o -name 'libsharpyuv.so*' \) | sort)
+install -D -m 0755 $sd_webp_src %{buildroot}%{ggml_backend_dir}/
 
 # %%cmake_install uses -DCMAKE_SKIP_RPATH=ON, so nothing carries a loader
 # search path by default. Once the core + base wrapper leave %%{_libdir},
@@ -300,7 +304,11 @@ mv %{buildroot}%{_libdir}/libggml.so* \
 for s in \
     "%{buildroot}%{_libdir}/libstable-diffusion.so" \
     "%{buildroot}%{ggml_backend_dir}/libggml.so.1.0.0" \
-    "%{buildroot}%{ggml_backend_dir}/libggml-base.so.1.0.0"; do
+    "%{buildroot}%{ggml_backend_dir}/libggml-base.so.1.0.0" \
+    "%{buildroot}%{ggml_backend_dir}/libwebp.so*" \
+    "%{buildroot}%{ggml_backend_dir}/libwebpdemux.so*" \
+    "%{buildroot}%{ggml_backend_dir}/libwebpmux.so*" \
+    "%{buildroot}%{ggml_backend_dir}/libsharpyuv.so*"; do
     # patchelf --set-rpath writes a real DT_RUNPATH (unlike objcopy, whose
     # rpath tag is binutils-version dependent), matching the relocation plan.
     patchelf --set-rpath '%{ggml_backend_dir}' "$s"
@@ -328,6 +336,13 @@ done
 # Shared-only build (no static archive): claim the main shared objects
 # explicitly rather than leaving ownership to implicit directory collection.
 %{_libdir}/libstable-diffusion.so*
+# Bundled WebP/WebM(+sharpyuv) share libs relocated into the backend dir by %%install
+# (upstream cmake_install does not ship them). Claim them explicitly so they are
+# packaged and not dropped as unpackaged files (_unpackaged_files_terminate_build=1).
+%{_libdir}/%{name}/libwebp.so*
+%{_libdir}/%{name}/libwebpdemux.so*
+%{_libdir}/%{name}/libwebpmux.so*
+%{_libdir}/%{name}/libsharpyuv.so*
 
 %if %{with cuda}
 %files cuda
