@@ -276,16 +276,18 @@ install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-g
 mkdir -p %{buildroot}%{ggml_backend_dir}
 mv %{buildroot}%{_libdir}/libggml.so* \
    %{buildroot}%{_libdir}/libggml-base.so* \
-   # The bundled WebP/WebM subtree (compiled from thirdparty/libweb[pm] in
-   # %%prep instead of linking system libs). All five move together into the
-   # backend dir because libstable-diffusion.so links them directly: splitting
-   # them from the rest of this subtree out of %%{_libdir} would leave an
-   # unresolved DT_NEEDED once ldconfig stopped seeing them.
    %{buildroot}%{_libdir}/libwebp.so* \
    %{buildroot}%{_libdir}/libwebpdemux.so* \
    %{buildroot}%{_libdir}/libwebpmux.so* \
    %{buildroot}%{_libdir}/libsharpyuv.so* \
    %{buildroot}%{ggml_backend_dir}/
+
+# The bundled WebP/WebM subtree (compiled from thirdparty/libweb[pm] in %%prep
+# instead of linking system libs) moves together into the backend dir as well:
+# libstable-diffusion.so links these objects directly, so leaving any of them
+# behind in %%{_libdir} would drop an unresolved DT_NEEDED once ldconfig stops
+# advertising them. All five travel to the backend dir so the CLI/server run
+# without pulling in their own copy.
 
 # %%cmake_install uses -DCMAKE_SKIP_RPATH=ON, so nothing carries a loader
 # search path by default. Once the core + base wrapper leave %%{_libdir},
