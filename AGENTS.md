@@ -85,6 +85,10 @@ spec-parse errors, `sources` digest mismatches, and broken `%bcond` / `%if
 To exercise an option without editing the spec, pass it on the fedpkg command
 line, e.g. `fedpkg --define 'with_cuda 1' srpm`.
 
+### Spec-authoring gotchas
+
+- **No inline comments inside multi-line commands.** Inside a `%%cmake \` continuation (or any shell `\<newline>` command), you cannot drop a `#` comment *between* the arguments: once a line is a comment, the logical line ends there and the flags on the following lines are lost — the continuation cannot survive past a comment. Put explanations on standalone lines **before** the `%%cmake \` line, never between the `-D…` flags. See how `%%cmake` is used above (`-DSD_BUILD_EXAMPLES`, etc.).
+
 ### Full build (expensive — confirm first)
 
 A full build actually compiles the whole `stable-diffusion.cpp` tree, including
