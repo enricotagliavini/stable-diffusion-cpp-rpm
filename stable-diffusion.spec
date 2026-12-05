@@ -301,14 +301,20 @@ install -D -m 0755 $sd_webp_src %{buildroot}%{ggml_backend_dir}/
 # sibling backend dir so resolution stays local and deterministic. Absolute
 # path (%%{ggml_backend_dir}) rather than $ORIGIN -- the install prefix is
 # fixed at /usr for a distro package, and this avoids needing -Wl,-z,origin.
+# These objects carry no search path (-DCMAKE_SKIP_RPATH=ON), so patchelf injects
+# a DT_RUNPATH pointing at %%{ggml_backend_dir} below. Keep the macro-expanded part
+# quoted and leave the trailing "/file[.so*]" UNQUOTED so %%install's /bin/sh performs
+# pathname expansion against the installed dir instead of handing patchelf a literal
+# "*.so*" that fails to resolve. A glob only matches when its object was actually
+# built, so an optional variant left off is skipped rather than erroring.
 for s in \
-    "%{buildroot}%{_libdir}/libstable-diffusion.so" \
-    "%{buildroot}%{ggml_backend_dir}/libggml.so.1.0.0" \
-    "%{buildroot}%{ggml_backend_dir}/libggml-base.so.1.0.0" \
-    "%{buildroot}%{ggml_backend_dir}/libwebp.so*" \
-    "%{buildroot}%{ggml_backend_dir}/libwebpdemux.so*" \
-    "%{buildroot}%{ggml_backend_dir}/libwebpmux.so*" \
-    "%{buildroot}%{ggml_backend_dir}/libsharpyuv.so*"; do
+    "%{buildroot}%{_libdir}"/libstable-diffusion.so \
+    "%{buildroot}%{ggml_backend_dir}"/libggml.so.1.0.0 \
+    "%{buildroot}%{ggml_backend_dir}"/libggml-base.so.1.0.0 \
+    "%{buildroot}%{ggml_backend_dir}"/libwebp.so* \
+    "%{buildroot}%{ggml_backend_dir}"/libwebpdemux.so* \
+    "%{buildroot}%{ggml_backend_dir}"/libwebpmux.so* \
+    "%{buildroot}%{ggml_backend_dir}"/libsharpyuv.so*; do
     # patchelf --set-rpath writes a real DT_RUNPATH (unlike objcopy, whose
     # rpath tag is binutils-version dependent), matching the relocation plan.
     patchelf --set-rpath '%{ggml_backend_dir}' "$s"
