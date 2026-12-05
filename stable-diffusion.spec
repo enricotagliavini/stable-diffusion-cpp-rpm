@@ -159,7 +159,7 @@ Summary:        Diffusion models (SD, Flux, Wan, ...) inference in pure C/C++
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 
 %description devel
-Development files (headers, pkg-config, CMake config, static libraries) for
+Development files (headers, pkg-config, CMake config) for
 embedding stable-diffusion.cpp and the in-tree ggml library into your build.
 
 %prep
@@ -251,6 +251,7 @@ install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-g
 
 %files
 %license %{_docdir}/%{name}-%{version}/LICENSE
+%license %{_docdir}/%{name}-%{version}/LICENSE-ggml
 %doc %{_docdir}/%{name}-%{version}/README.md
 %{_bindir}/sd-cli
 %{_bindir}/sd-server
@@ -258,6 +259,10 @@ install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-g
 # CPU backend lives in the backend dir; the base package owns it so the CLI
 # tools run without pulling in a GPU backend subpackage.
 %{_libdir}/%{name}/libggml-cpu-*.so
+# Shared-only build (no static archive): claim the main shared objects
+# explicitly rather than leaving ownership to implicit directory collection.
+%{_libdir}/libstable-diffusion.so*
+%{_libdir}/libggml-base.so*
 
 %if %{with cuda}
 %files cuda
@@ -277,7 +282,9 @@ install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-g
 %files devel
 %dir %{_libdir}/cmake/stable-diffusion
 %{_includedir}/stable-diffusion.h
-%{_libdir}/libstable-diffusion.a
+# No static archive is built (-DSD_BUILD_SHARED_LIBS=ON), so this package no
+# longer references libstable-diffusion.a; ownership moved to the base package
+# above as a .so.
 %{_libdir}/cmake/stable-diffusion/*.cmake
 %{_libdir}/pkgconfig/stable-diffusion.pc
 
