@@ -17,6 +17,18 @@
 # %%{_libdir}/%%{name} (not %%{_libdir}/ggml) so it never collides with the
 # llama.cpp backend dir, which ships its own libggml-*.so there.
 %global ggml_backend_dir %{_libdir}/%{name}
+# Everything installed under the backend dir below is bundled code relocated
+# there from %%{_libdir} in %%install: the ggml core/base pair, every cpu
+# variant, and the WebP/WebM libs we compile in-tree (see sources above). We do
+# not advertise any soname Provides for those files -- a distro that wants them
+# gets its own system libraries rather than ours -- and we also filter the
+# automatic Requires they would generate. That filter is load-bearing: once base
+# stops providing libwebp.so.7 / libggml-base.so.1 it would otherwise end up
+# requiring its own just-relocated objects, which no one can satisfy. Debuginfo/
+# debugsource subpackages inherit the same filters too, so they cannot provide
+# real sonames off their .debug symlinks either.
+%global __provides_exclude_from %{_libdir}/%{name}
+%global __requires_exclude_from %{_libdir}/%{name}
 %else
 %global build_dl OFF
 %global build_cpu_all OFF
@@ -264,6 +276,15 @@ install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-g
 mkdir -p %{buildroot}%{ggml_backend_dir}
 mv %{buildroot}%{_libdir}/libggml.so* \
    %{buildroot}%{_libdir}/libggml-base.so* \
+   # The bundled WebP/WebM subtree (compiled from thirdparty/libweb[pm] in
+   # %%prep instead of linking system libs). All five move together into the
+   # backend dir because libstable-diffusion.so links them directly: splitting
+   # them from the rest of this subtree out of %%{_libdir} would leave an
+   # unresolved DT_NEEDED once ldconfig stopped seeing them.
+   %{buildroot}%{_libdir}/libwebp.so* \
+   %{buildroot}%{_libdir}/libwebpdemux.so* \
+   %{buildroot}%{_libdir}/libwebpmux.so* \
+   %{buildroot}%{_libdir}/libsharpyuv.so* \
    %{buildroot}%{ggml_backend_dir}/
 
 # %%cmake_install uses -DCMAKE_SKIP_RPATH=ON, so nothing carries a loader
