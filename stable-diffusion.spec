@@ -252,8 +252,8 @@ install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-g
 %files
 %license %{_docdir}/%{name}-%{version}/LICENSE
 %doc %{_docdir}/%{name}-%{version}/README.md
-%bindir/sd-cli
-%bindir/sd-server
+%{_bindir}/sd-cli
+%{_bindir}/sd-server
 %dir %{_libdir}/%{name}
 # CPU backend lives in the backend dir; the base package owns it so the CLI
 # tools run without pulling in a GPU backend subpackage.
