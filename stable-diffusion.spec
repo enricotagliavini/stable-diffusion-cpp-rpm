@@ -92,7 +92,7 @@ Source0:        https://github.com/leejet/stable-diffusion.cpp/archive/refs/tags
 Source1:        https://github.com/leejet/ggml/archive/%{ggml_commit}.tar.gz
 # libwebp / libwebm ship as empty git-submodule directories in the release
 # tarball. Their pinned sources are fetched here (Source2 / Source3) and
-# extracted into ./thirdparty/libwebp and ./thirdparty/libwebm during %prep,
+# extracted into ./thirdparty/libwebp and ./thirdparty/libwebm during %%prep,
 # so sd builds WebP/WebM support from source instead of linking system libs.
 Source2:        https://github.com/webmproject/libwebp/archive/%{webp_commit}.tar.gz
 Source3:        https://github.com/webmproject/libwebm/archive/%{webm_commit}.tar.gz
@@ -297,8 +297,8 @@ mv %{buildroot}%{_libdir}/libggml.so* \
 # %%cmake_install() -- there is no install rule for CMAKE_LIBRARY_OUTPUT_DIRECTORY
 # bin/*. CMake writes them straight into the build-tree bin/ (CMAKE_LIBRARY_OUTPUT_DIRECTORY
 # == ${CMAKE_BINARY_DIR}/bin, and this fedora-cmake run puts CMAKE_BINARY_DIR at
-# %{__cmake_builddir} == redhat-linux-build). Everything below already runs in one /bin/sh
-# during %%install, so use a plain SHELL variable instead of a %%global -- %expand does not
+# %%{__cmake_builddir} == redhat-linux-build). Everything below already runs in one /bin/sh
+# during %%install, so use a plain SHELL variable instead of a %%global -- %%expand does not
 # execute here anyway, and force-splitting a multi-word macro value is fragile. find locates
 # the five bundled WebP/WebM(+sharpyuv) objects under %%{_builddir} rather than a fixed macro
 # path, because their home is an uninstalled cmake output whose nesting depends on the extracted
