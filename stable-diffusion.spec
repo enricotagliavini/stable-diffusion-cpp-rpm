@@ -19,16 +19,25 @@
 %global ggml_backend_dir %{_libdir}/%{name}
 # Everything installed under the backend dir below is bundled code relocated
 # there from %%{_libdir} in %%install: the ggml core/base pair, every cpu
-# variant, and the WebP/WebM libs we compile in-tree (see sources above). We do
-# not advertise any soname Provides for those files -- a distro that wants them
-# gets its own system libraries rather than ours -- and we also filter the
-# automatic Requires they would generate. That filter is load-bearing: once base
-# stops providing libwebp.so.7 / libggml-base.so.1 it would otherwise end up
-# requiring its own just-relocated objects, which no one can satisfy. Debuginfo/
-# debugsource subpackages inherit the same filters too, so they cannot provide
-# real sonames off their .debug symlinks either.
+# variant, and the WebP/WebM(+sharpyuv) libs we compile in-tree (see sources
+# above). None of these are meant to be provided or depended on as system
+# packages -- they ship bundled inside this very package. So we strip EVERY
+# soname-based Provides AND every automatic Requires generated for any *.so
+# object under the backend dir. __provides_exclude_from keeps a bare prefix
+# value; __requires_exclude_from needs an anchored "^…/.so" regex instead,
+# because an unanchored bare directory string does not reliably match the actual
+# bundled .so objects when generating reverse-dep Requires (Fedora's
+# AutoProvidesAndRequiresFiltering warns about exactly this), which is what left
+# spurious libweb*/libggml* auto-Requires in the RPMs. That path-based filter
+# removes whatever rpmbuild discovers for files under the backend dir; as a
+# second layer we also drop any remaining auto-generated Requires whose recorded
+# NAME refers to a bundled WebP/WebM(+sharpyuv) library. It matches the dep string
+# itself (e.g. "libwebp.so.7()(64bit)") -- not a file path -- so [.] avoids needing
+# backslash doubling and an optional .N absorbs ANY version while .* swallows the
+# ()(64bit) qualifier. Anchored at the start per Fedora's own recommendation.
 %global __provides_exclude_from %{_libdir}/%{name}
-%global __requires_exclude_from %{_libdir}/%{name}
+%global __requires_exclude_from ^%{_libdir}/%{name}/.*\.so.*$
+%global __requires_exclude ^(libwebm[.]so|libwebp[.]so[.]?|libwebpdemux[.]so[.]?|libwebpmux[.]so[.]?).*
 %else
 %global build_dl OFF
 %global build_cpu_all OFF
