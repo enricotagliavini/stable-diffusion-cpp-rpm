@@ -300,14 +300,15 @@ mv %{buildroot}%{_libdir}/libggml.so* \
 # %{__cmake_builddir} == redhat-linux-build). Everything below already runs in one /bin/sh
 # during %%install, so use a plain SHELL variable instead of a %%global -- %expand does not
 # execute here anyway, and force-splitting a multi-word macro value is fragile. find locates
-# the four objects under %%{_builddir} rather than a fixed macro path, because their home is
-# an uninstalled cmake output whose nesting depends on the extracted source name. $sd_webp_src
-# is left UNQUOTED so word-splitting yields one arg per file; install -D then places each
-# matched object under the destination by its own name, so versioned sonames coexist cleanly.
-sd_webp_src=$(find "%{_builddir}" -type f \
+# the five bundled WebP/WebM(+sharpyuv) objects under %%{_builddir} rather than a fixed macro
+# path, because their home is an uninstalled cmake output whose nesting depends on the extracted
+# source name. $sd_web_libs_src is left UNQUOTED so word-splitting yields one arg per file;
+# install -D then places each matched object under the destination by its own name, so versioned
+# sonames coexist cleanly.
+sd_web_libs_src=$(find "%{_builddir}" -type f \
     \( -name 'libwebp.so*' -o -name 'libwebpdemux.so*' \
-       -o -name 'libwebpmux.so*' -o -name 'libsharpyuv.so*' \) | sort)
-install -D -m 0755 $sd_webp_src %{buildroot}%{ggml_backend_dir}/
+       -o -name 'libwebpmux.so*' -o -name 'libsharpyuv.so*' -o -name 'libwebm.so*' \) | sort)
+install -D -m 0755 $sd_web_libs_src %{buildroot}%{ggml_backend_dir}/
 
 %files
 %license %{_docdir}/%{name}-%{version}/LICENSE
@@ -337,6 +338,7 @@ install -D -m 0755 $sd_webp_src %{buildroot}%{ggml_backend_dir}/
 %{_libdir}/%{name}/libwebp.so*
 %{_libdir}/%{name}/libwebpdemux.so*
 %{_libdir}/%{name}/libwebpmux.so*
+%{_libdir}/%{name}/libwebm.so*
 %{_libdir}/%{name}/libsharpyuv.so*
 
 %if %{with cuda}
