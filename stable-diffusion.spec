@@ -208,12 +208,15 @@ find . -name '.gitignore' -exec rm -f {} \;
 # Bundle libwebp/libwebm (extracted into thirdparty/ in %%prep) instead of
 # linking system libraries, which also enables WebM I/O. SD_USE_SYSTEM_WEBP is
 # forced OFF below so find_package(WebP)/pkg_check_modules are never run.
-# Inject an absolute DT_RUNPATH via -DCMAKE_INSTALL_RPATH so every installed
-# object resolves its relocated ggml core/base and bundled WebP/WebM libs from
-# the backend dir.
+# Inject an absolute DT_RUNPATH by linking with the install rpath (-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON)
+# so every shared object bakes DT_RUNPATH=/usr/lib64/stable-diffusion at BUILD time. This is required:
+# CMAKE_INSTALL_RPATH alone is only applied during the install-time relink, which misses the
+# WebP/WebM(+sharpyuv)/ggml-core+base subdirectory targets (they end up with no rpath at all), so a
+# plain build leaves those objects unable to resolve their relocated siblings once installed.
 %cmake \
     -DCMAKE_INSTALL_LIBDIR=%{_lib} \
     -DCMAKE_INSTALL_RPATH="%{ggml_backend_dir}" \
+    -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
     -DGGML_NATIVE=OFF \
     -DSD_BUILD_EXAMPLES=ON \
     -DSD_OPENSSL=ON \
