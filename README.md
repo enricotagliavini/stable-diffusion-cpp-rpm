@@ -24,36 +24,13 @@ deliberate: it keeps this package from colliding with the `llama.cpp` backend di
 which ships its own `libggml-*.so` there. The two packages can therefore be installed side
 by side without conflict.
 
-All GPU backends are **off by default** and enabled at build time with `--with`:
-
-```bash
-fedpkg --define 'with_cuda 1' srpm      # preview a --with change without editing the spec
-```
+## Backend selection
 
 The `GGML_*` AVX/AVX2/AVX512/AMX variants are tied to the dynamic-loadable backend mode,
 which emits every CPU backend variant as a separate `.so` so the loader picks the best one
 at run time.
 
 ## Building the RPM
-
-Builds are done with `fedpkg`, which reads `sources` (SHA512 checksums) and the upstream
-tarballs at the repo root. The recommended way to produce an SRPM is:
-
-```bash
-fedpkg srpm
-```
-
-This runs `%prep`: it verifies the tarballs unpack, that the `ggml` submodule lands at
-`./ggml`, and that the recorded checksums in `sources` still match. It does not compile
-anything and finishes in seconds to a few minutes, so use it as the first check for any
-spec edit.
-
-Two quick follow-ups confirm the emitted metadata and dependency gating:
-
-```bash
-rpm -qpi <srpm>   # name, version, summary, license
-rpm -qpR <srpm>   # resolved Requires / BuildRequires (confirms the selected backends)
-```
 
 ### Recommended configuration for AMD GPUs
 
@@ -64,9 +41,6 @@ build only the Vulkan backend and skip the others:
 ```bash
 fedpkg --release f44 mockbuild -- --without cuda --without rocm
 ```
-
-> You cannot run a full build in this environment. Only do a full `fedpkg localbuild`
-> when explicitly asked; never on your own initiative.
 
 ## Bundled libraries — why they exist
 
