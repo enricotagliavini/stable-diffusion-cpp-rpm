@@ -110,9 +110,6 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
 BuildRequires:  openssl-devel
-BuildRequires:  patchelf
-# patchelf sets DT_RUNPATH on the shared objects during %%install so the
-# relocated ggml core + base wrapper resolve their deps from the backend dir.
 
 %if %{with cuda}
 BuildRequires:  cuda-toolkit
@@ -211,9 +208,12 @@ find . -name '.gitignore' -exec rm -f {} \;
 # Bundle libwebp/libwebm (extracted into thirdparty/ in %%prep) instead of
 # linking system libraries, which also enables WebM I/O. SD_USE_SYSTEM_WEBP is
 # forced OFF below so find_package(WebP)/pkg_check_modules are never run.
+# Inject an absolute DT_RUNPATH via -DCMAKE_INSTALL_RPATH so every installed
+# object resolves its relocated ggml core/base and bundled WebP/WebM libs from
+# the backend dir.
 %cmake \
     -DCMAKE_INSTALL_LIBDIR=%{_lib} \
-    -DCMAKE_SKIP_RPATH=ON \
+    -DCMAKE_INSTALL_RPATH="%{ggml_backend_dir}" \
     -DGGML_NATIVE=OFF \
     -DSD_BUILD_EXAMPLES=ON \
     -DSD_OPENSSL=ON \
@@ -282,7 +282,8 @@ install -m 0644 ggml/LICENSE %{buildroot}%{_docdir}/%{name}-%{version}/LICENSE-g
 # of %%{_libdir} into the dedicated backend dir (%%{ggml_backend_dir}) where our
 # package already owns the cpu/vulkan/hip modules. The pair is self contained
 # (core -> base; base needs only libc), so relocating them together never breaks
-# resolution -- every object below is pointed at the sibling dir via RUNPATH once
+# resolution: their DT_RUNPATH points at the sibling backend dir (injected by
+# -DCMAKE_INSTALL_RPATH during %%build) so they find each other from there once
 # installed.
 mkdir -p %{buildroot}%{ggml_backend_dir}
 mv %{buildroot}%{_libdir}/libggml.so* \
@@ -304,33 +305,6 @@ sd_webp_src=$(find "%{_builddir}" -type f \
     \( -name 'libwebp.so*' -o -name 'libwebpdemux.so*' \
        -o -name 'libwebpmux.so*' -o -name 'libsharpyuv.so*' \) | sort)
 install -D -m 0755 $sd_webp_src %{buildroot}%{ggml_backend_dir}/
-
-# %%cmake_install uses -DCMAKE_SKIP_RPATH=ON, so nothing carries a loader
-# search path by default. Once the core + base wrapper leave %%{_libdir},
-# libstable-diffusion.so would no longer find them via ldconfig (where
-# llama.cpp's copies live), and the dlopen'd CPU/GPU backends could not reach
-# base either. Inject a DT_RUNPATH onto every relocated object pointing at its
-# sibling backend dir so resolution stays local and deterministic. Absolute
-# path (%%{ggml_backend_dir}) rather than $ORIGIN -- the install prefix is
-# fixed at /usr for a distro package, and this avoids needing -Wl,-z,origin.
-# These objects carry no search path (-DCMAKE_SKIP_RPATH=ON), so patchelf injects
-# a DT_RUNPATH pointing at %%{ggml_backend_dir} below. Keep the macro-expanded part
-# quoted and leave the trailing "/file[.so*]" UNQUOTED so %%install's /bin/sh performs
-# pathname expansion against the installed dir instead of handing patchelf a literal
-# "*.so*" that fails to resolve. A glob only matches when its object was actually
-# built, so an optional variant left off is skipped rather than erroring.
-for s in \
-    "%{buildroot}%{_libdir}"/libstable-diffusion.so \
-    "%{buildroot}%{ggml_backend_dir}"/libggml.so.1.0.0 \
-    "%{buildroot}%{ggml_backend_dir}"/libggml-base.so.1.0.0 \
-    "%{buildroot}%{ggml_backend_dir}"/libwebp.so* \
-    "%{buildroot}%{ggml_backend_dir}"/libwebpdemux.so* \
-    "%{buildroot}%{ggml_backend_dir}"/libwebpmux.so* \
-    "%{buildroot}%{ggml_backend_dir}"/libsharpyuv.so*; do
-    # patchelf --set-rpath writes a real DT_RUNPATH (unlike objcopy, whose
-    # rpath tag is binutils-version dependent), matching the relocation plan.
-    patchelf --set-rpath '%{ggml_backend_dir}' "$s"
-done
 
 %files
 %license %{_docdir}/%{name}-%{version}/LICENSE
