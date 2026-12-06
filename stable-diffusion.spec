@@ -310,6 +310,30 @@ sd_web_libs_src=$(find "%{_builddir}" -type f \
        -o -name 'libwebpmux.so*' -o -name 'libsharpyuv.so*' -o -name 'libwebm.so*' \) | sort)
 install -D -m 0755 $sd_web_libs_src %{buildroot}%{ggml_backend_dir}/
 
+# For every bundled object copied above, build the usual versioned/unversioned
+# symlink chain so consumers can link against the soname their loader emits --
+# often a single major version such as libwebp.so.7, or the bare libwebp.so.
+# NEEDED entries reference the short form, so without these links resolution
+# fails even though the real objects are present. ggml core/base already ship
+# cmake's full chain; only these manually installed WebP/WebM(+sharpyuv) libs
+# need it here. ${sd_web_libs_src} holds real files only (-type f): take the
+# basename of each, drop its ".so.X.Y.Z" suffix to get <base>, then emit the
+# bare lib<base>.so plus every dotted prefix down to the major version
+# (…libwebp.so.7 → …libwebp.so.7.2 → …libwebp.so).
+for sd_f in $sd_web_libs_src; do
+    name=$(basename "$sd_f")
+    base=${name%%.so.*}
+    dir="%{buildroot}%{ggml_backend_dir}"
+    ln -s "$name" "$dir/${base}.so"
+    v=${name##*.so.}
+    while :; do
+        shortv=${v%.*}
+        [ "$shortv" = "$v" ] && break
+        ln -s "$name" "$dir/${base}.so.${shortv}"
+        v="$shortv"
+    done
+done
+
 %files
 %license %{_docdir}/%{name}-%{version}/LICENSE
 %license %{_docdir}/%{name}-%{version}/LICENSE-ggml
