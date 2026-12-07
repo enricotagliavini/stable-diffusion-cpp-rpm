@@ -8,6 +8,13 @@ It follows the same packaging style as the community `llama.cpp` RPMs: a single 
 package plus optional GPU-backend subpackages, assembled and built entirely from the
 upstream source tarballs and pinned submodule commits.
 
+## Pre-built RPMs
+
+Pre-built RPMs for some Fedora versions are published at
+[enricotagliavini.github.io/repositories/ai-custom-infra](https://enricotagliavini.github.io/repositories/ai-custom-infra/).
+They cover a subset of released Fedora versions; if your dist-tag is not listed there, build
+your own with the instructions below.
+
 ## What builds
 
 | Package | Contents |
