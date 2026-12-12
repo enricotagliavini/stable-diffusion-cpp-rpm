@@ -108,9 +108,9 @@ section**. Do not add one unless upstream ships tests.
 ## Version updates
 
 Pulling in a new upstream release means updating **five** pinned values in
-`stable-diffusion.spec`. They live in one contiguous block near the top of the
-spec (`%global version …` through `%global webm_commit …`) so they stay easy to
-find — keep them grouped there whenever you edit any of them.
+`stable-diffusion.spec`. They live in one contiguous block near the top of the spec
+(the `%global` macros grouped together), so they stay easy to find — keep them grouped
+there whenever you edit any of them.
 
 ### Finding the latest release
 
@@ -128,36 +128,78 @@ the `<number>` (`1233`) and `%{commit_hash}` is the `<shortsha>` (`571e42f`).
 | --- | --- | --- |
 | `%{version}` | integer | The numeric `<number>` in the release tag, e.g. `1233` in `master-1233-571e42f`. |
 | `%{commit_hash}` | short hash (7 chars) | The `<shortsha>` in the same release tag, e.g. `571e42f` in `master-1233-571e42f`; it must match the tag exactly. |
-| `%{ggml_commit}` | SHA1 (40 chars) | **Not shipped in the release** — `ggml/` extracts as an empty dir and `.gitmodules` keeps only a bare URL (`leejet/ggml.git`); choose a fork commit that builds against the chosen SD release (built in-tree via `Source1`). |
-| `%{webp_commit}` | SHA1 (40 chars) | **Not shipped in the release** — `thirdparty/libwebp` ships empty with only a bare URL in `.gitmodules`; choose a main commit that builds (extracted into `thirdparty/libwebp` via `Source2`). |
-| `%{webm_commit}` | SHA1 (40 chars) | **Not shipped in the release** — `thirdparty/libwebm` ships empty likewise; choose a main commit that builds (extracted via `Source3`). `oniguruma`/`utf8proc` also ship baked into `thirdparty/`, vendored with no recorded SHA. |
+| `%{ggml_commit}` | SHA1 (40 chars) | The recorded **gitlink** of the `ggml` submodule at the chosen SD release (read via `git ls-tree -r <tag>`, see "### Finding the submodule pins"). Built into `./ggml` via `Source1`. |
+| `%{webp_commit}` | SHA1 (40 chars) | The recorded gitlink of `thirdparty/libwebp` at the chosen SD release, found the same way. Extracted into `thirdparty/libwebp` via `Source2`. |
+| `%{webm_commit}` | SHA1 (40 chars) | The recorded gitlink of `thirdparty/libwebm` at the chosen SD release, found the same way. Extracted via `Source3`. |
 
 - `%{version}` and `%{commit_hash}` describe the **same release**: pick any
   `master-*` tag shaped like `master-<number>-<shortsha>` on GitHub, read the
   numeric `<number>` version and the 7-char `<shortsha>` commit off it, and set both
   together so they match the tag exactly.
-- The submodule pins (`%{ggml_commit}`, `%{webp_commit}`, `%{webm_commit}`, plus the
-  always-built `oniguruma`/`utf8proc`) do **not** follow this rule. None is recorded
-  anywhere in the release tarball:
-  - `ggml/` extracts as an **empty directory**; `.gitmodules` records only a bare URL
-    (`leejet/ggml.git`).
-  - `thirdparty/libwebp` and `thirdparty/libwebm` also extract as **empty directories**
-    with only bare URLs in `.gitmodules`.
-  - `oniguruma` and `utf8proc` ship baked into `thirdparty/`, again with no SHA to
-    reference.
-  So there is no authoritative SHA to copy. Choose a fork/main commit for each that
-  builds cleanly against the chosen SD release, then verify with `fedpkg srpm` (or a
-  build). The spec lays out `Source1` into `./ggml` and extracts `Source2`/`Source3`
-  into `./thirdparty/libweb[pm]` regardless of which commit, and `oniguruma`/`utf8proc`
-  are used as-is. None depends on the SD-release hash, so change all four together per
-  release — but obtain them by verification, not by copying from the release. After
-  changing any pin, re-run `fedpkg srpm`: `%prep` re-extracts `Source2`/`Source3` at the
-  new commits, so a stale hash fails immediately (the same check already applies after
-  editing `version`/`commit_hash`).
+- The three submodule pins (`%{ggml_commit}`, `%{webp_commit}`, `%{webm_commit}`) follow
+  their own rule — see "### Finding the submodule pins".
 
-After editing these, run `fedpkg srpm`: it runs `%prep`, which re-extracts
-`Source2` / `Source3` at the new commits, so the values must point at archives
-that still exist at their URLs or `%prep` will fail.
+### Finding the submodule pins
+
+The pinned commits are **not** copyable from `.gitmodules`: it records only bare URLs.
+
+    [submodule "ggml"] url = https://github.com/leejet/ggml.git
+    [submodule "thirdparty/libwebp"] url = https://github.com/webmproject/libwebp.git
+    [submodule "thirdparty/libwebm"] url = https://github.com/webmproject/libwebm.git
+
+Read them from the stable-diffusion.cpp tree at the release tag instead. Each submodule's
+checked-out commit is recorded as a **gitlink** (git mode `160000`) in that tree — even
+for a shallow/tag-only fetch you never check out the submodule content — so you get every
+pin without downloading nested sources:
+
+    cd /tmp && rm -rf sdpins && mkdir sdpins && cd sdpins
+    git init -q && git remote add origin https://github.com/leejet/stable-diffusion.cpp.git
+    git fetch --depth=1 origin master-1233-571e42f   # FETCH_HEAD -> the annotated tag
+    git ls-tree -r FETCH_HEAD | awk '$1 == "160000" {print $3, $4}'   # "<sha>  <path>"
+
+`-r` is required: libwebp/libwebm live under `thirdparty/`, which a plain top-level
+`ls-tree` does not descend into, so omitting it reports only `ggml` and hides the other
+two. Confirm the download URLs by reading `.gitmodules` at that commit:
+
+    git cat-file -p 'FETCH_HEAD^{commit}:.gitmodules'
+
+Scan output at `master-1233-571e42f` (column order is `<sha>  <path>`; match by path, not
+by line order):
+
+    5db9ef67837ac4595b7d1470ef8070bf6c69b0f3  ggml
+    0c9546f7efc61eac7f79ae115c3f99c91c21c443  thirdparty/libwebp
+    5bf12267eea773a32fcf4949de52b0add158a8d5  thirdparty/libwebm
+    ad7b2f5e84fcfa124cb02b91d5bd26d238c0459e  thirdparty/cutlass
+    4b97f40fcd8319b31f8bf2e718615962a07a0779  examples/server/frontend
+
+Map each used entry to its macro:
+
+| Path in output | Spec macro | Archive (`sources`) |
+| --- | --- | --- |
+| `ggml` | `%{ggml_commit}` | `Source1` — archive `<sha>.tar.gz` from the `ggml` URL above |
+| `thirdparty/libwebp` | `%{webp_commit}` | `Source2` — archive `<sha>.tar.gz` from the `libwebp` URL above |
+| `thirdparty/libwebm` | `%{webm_commit}` | `Source3` — archive `<sha>.tar.gz` from the `libwebm` URL above |
+
+Remember:
+- **`.gitmodules` has no SHAs** — commits come from `git ls-tree`; the URLs in
+  `.gitmodules` are only for building each archive.
+- These three commits are independent of the SD-release hash, so they can change without
+  touching `%{version}`/`%{commit_hash}`. Two other gitlinks appear in the scan but this
+  package does not track them, so leave them alone: `thirdparty/cutlass` (only when CUDA
+  is on) and `examples/server/frontend` (the server web UI, always off via
+  `-DSD_SERVER_BUILD_FRONTEND=OFF`).
+
+### Building the source archives and verifying
+
+Download each submodule's archive at its gitlink using the bare URL from `.gitmodules`
+(strip the trailing `.git`) into a temp dir, tar+gzip it, and add it to `sources` with a
+fresh SHA512 digest (the `<sha>.tar.gz` naming already used for Source2/Source3). Then run
+`fedpkg srpm`: it runs `%prep`, which lays out `Source1` into `./ggml` and extracts
+`Source2`/`Source3` into `./thirdparty/libweb[pm]` at exactly the commits you just copied
+in. Because `%prep` re-reads those hashes, a stale or missing pin fails immediately — so
+this step verifies both that each recorded gitlink still points at an extractable archive
+and that your spec matches the current stable-diffusion.cpp tree.
+
 
 ## Release & changelog automation
 
