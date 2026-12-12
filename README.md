@@ -76,9 +76,33 @@ is needed.
 
 ## Pinned releases
 
-The SRPM pins five values near the top of the spec (`%global` block): the stable-diffusion.cpp
-release tag (`version` + `commit_hash`), the `ggml` submodule commit, and the `libwebp` /
-`libwebm` submodule commits. Every one follows the same rule — copy the pinned SHA (or release
-tag) shipped inside the corresponding GitHub release for that version. After editing any of
-them, re-run `fedpkg srpm`: `%prep` re-extracts the sources at those commits, so stale hashes
-fail immediately.
+The SRPM pins five values near the top of the spec (`%global` block): the
+stable-diffusion.cpp release tag (`version` + `commit_hash`), the `ggml` submodule
+commit, and the `libwebp` / `libwebm` submodule commits.
+
+**Finding the release tag.** Get it from the GitHub **Releases** page (or this API
+snippet) — it points at numbered `master-<number>-<shortsha>` tags:
+
+    gh api repos/leejet/stable-diffusion.cpp/releases/latest --jq '.tag_name'
+
+Do **not** use the repo's *git tags* list: it is full of stray bare `master-<hash>`
+tags that look like releases but skip real version increments. For the submodule pins
+there is no SHA to copy (see below): start from the last known-good commit and bump
+forward, then verify each candidate with `fedpkg srpm` until the tarball extracts cleanly.
+
+The three submodule pins are **not** recorded anywhere in the release tarball. Inspect
+the extracted tree: `ggml/`, `thirdparty/libwebp` and `thirdparty/libwebm` all ship as
+empty directories and `.gitmodules` keeps only bare URLs, while `oniguruma` and
+`utf8proc` are vendored into `thirdparty/` with no SHA to reference. So there is no
+SHA to copy — choose a fork/main commit for each that builds cleanly against the chosen
+SD release, then verify with `fedpkg srpm`. All four are independent of the SD-release
+hash, so change them together per release. After changing any pin, re-run `fedpkg srpm`:
+`%prep` re-extracts `Source2` / `Source3` at the new commits, so a stale hash fails
+immediately.
+
+Most of the rest of the repo root is unrelated to the RPM: build support, examples,
+docs and asset trees such as `dgl`, `dgl-templates`, `assets`, `docs`, `docker`,
+`examples`, `scripts`, `start-server.{sh,bat}`, `.github`, and the agent docs
+(`CLAUDE.md`). None of these are installed into the package. Keep `%files` authoritative
+and do not rely on the build failing on stray source files — adding or removing one of
+these trees does not affect what ships.
