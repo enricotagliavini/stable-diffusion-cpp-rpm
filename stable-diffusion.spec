@@ -50,6 +50,19 @@
 %bcond_without vulkan
 %bcond_without cuda
 
+# Bundled libwebp. OFF by default (use the system libwebp): build libwebp from
+# the pinned source (Source2) in-tree only with --with bundledlibweb. Keep the
+# default (system libwebp) for SD_USE_SYSTEM_WEBP=ON; the bundled path
+# (--with bundledlibweb) needs no libwebp-devel.
+# use_system_webp carries the inverse of bundledlibweb so the cmake flag below
+# can be a single, always-evaluated expression.
+%bcond_with bundledlibweb
+%if %{with bundledlibweb}
+%global use_system_webp OFF
+%else
+%global use_system_webp ON
+%endif
+
 %if %{with rocm}
 %global build_hip ON
 %else
@@ -94,6 +107,8 @@ Source1:        https://github.com/leejet/ggml/archive/%{ggml_commit}.tar.gz
 # tarball. Their pinned sources are fetched here (Source2 / Source3) and
 # extracted into ./thirdparty/libwebp and ./thirdparty/libwebm during %%prep,
 # so sd builds WebP/WebM support from source instead of linking system libs.
+# libwebp is only laid out when bundling (--with bundledlibweb); the system
+# path (the default) needs no copy; libwebm is always bundled.
 Source2:        https://github.com/webmproject/libwebp/archive/%{webp_commit}.tar.gz
 Source3:        https://github.com/webmproject/libwebm/archive/%{webm_commit}.tar.gz
 
@@ -110,6 +125,15 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
 BuildRequires:  openssl-devel
+
+# Only required when NOT bundling libwebp: the system libwebp's headers and the
+# pkg-config files (libwebp / libwebpmux / libwebpdemux) that upstream's
+# pkg_check_modules (the find_package(WebP) fallback) needs.
+%if %{with bundledlibweb}
+%else
+BuildRequires:  libwebp-devel
+BuildRequires:  pkgconf-pkg-config
+%endif
 
 %if %{with cuda}
 BuildRequires:  cuda-toolkit
@@ -196,7 +220,12 @@ tar xzf %{SOURCE1} --strip-components=1 -C ./ggml
 # libwebp / libwebm ship as empty directories in the release tarball too. Lay
 # out their bundled sources (Source2 / Source3) at thirdparty/libwebp and
 # thirdparty/libwebm so add_subdirectory(libweb[pm]) finds each CMakeLists.txt.
+# libwebm is always bundled; libwebp is only laid out when bundling -- when
+# using the system libwebp (SD_USE_SYSTEM_WEBP=ON) upstream probes the system
+# library and never add_subdirectory(thirdparty/libwebp), so no copy is needed.
+%if %{with bundledlibweb}
 tar xzf %{SOURCE2} --strip-components=1 -C ./thirdparty/libwebp
+%endif
 tar xzf %{SOURCE3} --strip-components=1 -C ./thirdparty/libwebm
 
 # The server web UI is a submodule (leejet/sdcpp-webui) that is not in the
@@ -205,9 +234,13 @@ tar xzf %{SOURCE3} --strip-components=1 -C ./thirdparty/libwebm
 find . -name '.gitignore' -exec rm -f {} \;
 
 %build
-# Bundle libwebp/libwebm (extracted into thirdparty/ in %%prep) instead of
-# linking system libraries, which also enables WebM I/O. SD_USE_SYSTEM_WEBP is
-# forced OFF below so find_package(WebP)/pkg_check_modules are never run.
+# By default use the system libwebp (SD_USE_SYSTEM_WEBP ON, the default),
+# which also enables WebM I/O via the always-bundled libwebm. Keeping
+# SD_USE_SYSTEM_WEBP ON means find_package(WebP)/
+# pkg_check_modules are never run and no thirdparty/libwebp copy is needed.
+# Pass --with bundledlibweb to bundle libwebp from source instead (SD_USE_SYSTEM_WEBP
+# becomes OFF); that path needs
+# libwebp-devel + pkgconf-pkg-config (see BuildRequires above).
 # Inject an absolute DT_RUNPATH by linking with the install rpath (-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON)
 # so every shared object bakes DT_RUNPATH=/usr/lib64/stable-diffusion at BUILD time. This is required:
 # CMAKE_INSTALL_RPATH alone is only applied during the install-time relink, which misses the
@@ -221,7 +254,7 @@ find . -name '.gitignore' -exec rm -f {} \;
     -DSD_BUILD_EXAMPLES=ON \
     -DSD_OPENSSL=ON \
     -DSD_WEBP=ON \
-    -DSD_USE_SYSTEM_WEBP=OFF \
+    -DSD_USE_SYSTEM_WEBP=%{use_system_webp} \
     -DSD_WEBM=ON \
     -DSD_BUILD_SHARED_LIBS=ON \
     -DSD_BUILD_SHARED_GGML_LIB=ON \
