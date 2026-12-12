@@ -72,9 +72,9 @@
 # (tagged master-%%{version}-%%{commit_hash}); Source1 is the ggml fork the
 # release pins as its submodule and builds in-tree; Source2 / Source3 fetch
 # the libwebp / libwebm sources pinned at %%{webp_commit} / %%{webm_commit}.
-%global version        1187
-%global commit_hash    5fdf590
-%global ggml_commit    a30080c041b263044264b4dac3d043b3cdf6653b
+%global version        1233
+%global commit_hash    571e42f
+%global ggml_commit    5db9ef67837ac4595b7d1470ef8070bf6c69b0f3
 %global webp_commit    0c9546f7efc61eac7f79ae115c3f99c91c21c443
 %global webm_commit    5bf12267eea773a32fcf4949de52b0add158a8d5
 # ROCm GPU targets passed via -DGPU_TARGETS (maps to CMAKE_HIP_ARCHITECTURES in
