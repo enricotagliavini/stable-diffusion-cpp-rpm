@@ -51,14 +51,20 @@ fedpkg --release f44 mockbuild -- --without cuda --without rocm
 
 ## Bundled libraries — why they exist
 
-Three third-party dependencies are compiled and bundled inside this package rather than
-linking against the system versions:
+## Bundled libraries — why they exist
 
-1. **System libwebp cannot be used.** There is a compilation failure when building against
-   the system `libwebp`; it has not yet been investigated. The bundled WebP/WebM stack is
-   therefore built from source (`libwebp` + `libwebm` + `sharpyuv`) and installed into the
-   dedicated backend directory where only the stable-diffusion.cpp binaries resolve it. It
-   will not interfere with the system `libwebp`.
+Most of the heavy lifting happens in-tree because these dependencies simply do not have a
+satisfying system alternative (yet):
+
+1. **`libwebp` uses the system copy by default.** Upstream stable-diffusion.cpp gained a
+   `-DSD_USE_SYSTEM_WEBP` switch; this RPM defaults to the system `libwebp` (and its
+   `libwebpmux` / `libwebpdemux`), which are covered by `BuildRequires: libwebp-devel`. If
+   your build environment lacks a usable system `libwebp`, or you prefer a fully
+   self-contained result, rebuild with `--with bundledlibweb`: then the whole WebP stack
+   (`libwebp` + `libwebpmux` + `libwebpdemux` + `sharpyuv`) is compiled from source (see
+   [Pinned releases](#pinned-releases)) and installed into the dedicated backend directory
+   where only the stable-diffusion.cpp binaries resolve it. The default system path never
+   ships those objects, so it cannot collide with a locally installed `libwebp`.
 
 2. **A custom patched ggml.** The `ggml` version used by stable-diffusion.cpp is neither the
    upstream `ggml` nor llama.cpp's fork — it is a custom patched version. To preserve all of
@@ -68,6 +74,10 @@ linking against the system versions:
 
 3. **Fedora has no libwebm.** Fedora does not provide `libwebm` at all, so the version
    selected by stable-diffusion.cpp was compiled and bundled here as well.
+
+Always bundled: the custom `ggml` (item 2) and `libwebm` (+ `sharpyuv`, item 3), plus the
+smaller vendors `oniguruma` and `utf8proc`. `libwebp` (+ `libwebpmux`/`libwebpdemux`) is the
+only one that switches modes — system by default, bundled only under `--with bundledlibweb`.
 
 Bundling libraries is normally a bad practice. In this case an exception is believed
 warranted, at least until stable-diffusion.cpp stabilizes its dependency management. It is

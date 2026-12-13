@@ -20,7 +20,10 @@
 # Everything installed under the backend dir below is bundled code relocated
 # there from %%{_libdir} in %%install: the ggml core/base pair, every cpu
 # variant, and the WebP/WebM(+sharpyuv) libs we compile in-tree (see sources
-# above). None of these are meant to be provided or depended on as system
+# above). The ggml/core/base/cpu parts are ALWAYS bundled, but the libwebp
+# family is only bundled with --with bundledlibweb: with the default (system)
+# libwebp those become genuine runtime deps, not bundled code. None of the
+# always-bundled objects are meant to be provided or depended on as system
 # packages -- they ship bundled inside this very package. So we strip EVERY
 # soname-based Provides AND every automatic Requires generated for any *.so
 # object under the backend dir. __provides_exclude_from keeps a bare prefix
@@ -31,13 +34,24 @@
 # spurious libweb*/libggml* auto-Requires in the RPMs. That path-based filter
 # removes whatever rpmbuild discovers for files under the backend dir; as a
 # second layer we also drop any remaining auto-generated Requires whose recorded
-# NAME refers to a bundled WebP/WebM(+sharpyuv) library. It matches the dep string
-# itself (e.g. "libwebp.so.7()(64bit)") -- not a file path -- so [.] avoids needing
+# NAME refers to a bundled WebP/WebM(+sharpyuv) library. libwebm is always
+# bundled (in-tree add_subdirectory(libwebm)), so its Requires are stripped
+# unconditionally; libwebp (+ demux/mux/sharpyuv) is stripped only when bundling,
+# hence the conditional gating right below. It matches the dep string itself
+# (e.g. "libwebp.so.7()(64bit)") -- not a file path -- so [.] avoids needing
 # backslash doubling and an optional .N absorbs ANY version while .* swallows the
 # ()(64bit) qualifier. Anchored at the start per Fedora's own recommendation.
 %global __provides_exclude_from %{_libdir}/%{name}
 %global __requires_exclude_from ^%{_libdir}/%{name}/.*\.so.*$
+%if %{with bundledlibweb}
+# Bundled libwebp: strip every bundled WebP/WebM(+sharpyuv) soname from the
+# Requires, matching the same set claimed explicitly in %%files.
 %global __requires_exclude ^(libwebm[.]so|libwebp[.]so[.]?|libwebpdemux[.]so[.]?|libwebpmux[.]so[.]?).*
+%else
+# System libwebp: keep the webp-group Requires (binaries link the system
+# libwebp-libs). Only libwebm stays stripped -- it is always bundled.
+%global __requires_exclude ^(libwebm[.]so).*
+%endif
 %else
 %global build_dl OFF
 %global build_cpu_all OFF
@@ -392,11 +406,17 @@ done
 # Bundled WebP/WebM(+sharpyuv) share libs relocated into the backend dir by %%install
 # (upstream cmake_install does not ship them). Claim them explicitly so they are
 # packaged and not dropped as unpackaged files (_unpackaged_files_terminate_build=1).
+# libwebm is ALWAYS bundled (in-tree add_subdirectory(libwebm)), so it is claimed
+# unconditionally. The rest of the family (+ demux/mux/sharpyuv) is only built
+# with --with bundledlibweb; with the system libwebp those objects are absent, so
+# claim them only then or the build terminates on File not found.
+%{_libdir}/%{name}/libwebm.so*
+%if %{with bundledlibweb}
 %{_libdir}/%{name}/libwebp.so*
 %{_libdir}/%{name}/libwebpdemux.so*
 %{_libdir}/%{name}/libwebpmux.so*
-%{_libdir}/%{name}/libwebm.so*
 %{_libdir}/%{name}/libsharpyuv.so*
+%endif
 
 %if %{with cuda}
 %files cuda
