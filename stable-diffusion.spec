@@ -66,9 +66,9 @@
 # GPU backends. All OFF by default; enable at build time with --with <backend>.
 # (llama-cpp auto-enables ROCm off-x86_64; not ported here because ARM/POWER
 #  ROCm support for stable-diffusion.cpp is unverified. Enable manually.)
-%bcond_without rocm
+%bcond_with rocm
 %bcond_without vulkan
-%bcond_without cuda
+%bcond_with cuda
 
 # Bundled libwebp. OFF by default (use the system libwebp): build libwebp from
 # the pinned source (Source2) in-tree only with --with bundledlibweb. Keep the
