@@ -41,16 +41,22 @@
 # (e.g. "libwebp.so.7()(64bit)") -- not a file path -- so [.] avoids needing
 # backslash doubling and an optional .N absorbs ANY version while .* swallows the
 # ()(64bit) qualifier. Anchored at the start per Fedora's own recommendation.
+# The ggml core/base sonames are stripped UNCONDITIONALLY (both branches below):
+# their Provides are suppressed by __provides_exclude_from (bundled, internal to
+# this package), but the main executables (sd-cli / sd-server, in %%{_bindir})
+# and libstable-diffusion.so link against them, and those files live OUTSIDE the
+# backend dir, so the path-based __requires_exclude_from never matches them --
+# the name-based filter is the only thing that drops those auto-Requires.
 %global __provides_exclude_from %{_libdir}/%{name}
 %global __requires_exclude_from ^%{_libdir}/%{name}/.*\.so.*$
 %if %{with bundledlibweb}
 # Bundled libwebp: strip every bundled WebP/WebM(+sharpyuv) soname from the
 # Requires, matching the same set claimed explicitly in %%files.
-%global __requires_exclude ^(libwebm[.]so|libwebp[.]so[.]?|libwebpdemux[.]so[.]?|libwebpmux[.]so[.]?).*
+%global __requires_exclude ^(libwebm[.]so|libwebp[.]so[.]?|libwebpdemux[.]so[.]?|libwebpmux[.]so[.]?|libggml[.]so[.]1|libggml-base[.]so[.]1).*
 %else
 # System libwebp: keep the webp-group Requires (binaries link the system
 # libwebp-libs). Only libwebm stays stripped -- it is always bundled.
-%global __requires_exclude ^(libwebm[.]so).*
+%global __requires_exclude ^(libwebm[.]so|libggml[.]so[.]1|libggml-base[.]so[.]1).*
 %endif
 %else
 %global build_dl OFF
